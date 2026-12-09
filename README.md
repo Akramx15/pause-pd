@@ -58,7 +58,7 @@ Pause PD تطبيق صغير يفعّل ميزة **Pass-through** في نواة 
 - هاتف سامسونج بنواة تحتوي عقدة `pass_through` (اختُبر على S23 Ultra).
 - **Root** — KernelSU أو Magisk. لا حاجة لـ SELinux permissive.
 - **شاحن PD APDO / PPS** — الشواحن العادية واللاسلكية لا تعمل.
-- بطارية **أعلى من ٢٠٪** وحالة «يشحن» عند التفعيل.
+- بطارية **بين ٢١٪ و٩٠٪** وحالة «يشحن» عند التفعيل.
 - أندرويد 10 أو أحدث (minSdk 29).
 
 ---
@@ -88,7 +88,7 @@ adb install -r dist/pause-pd-debug.apk
 
 ## الاستخدام
 
-**الشاشة الرئيسية** — بطاقة حالة كبيرة، زر تبديل، شروط التفعيل الثلاثة، وقياسات حية كل ثانيتين:
+**الشاشة الرئيسية** — بطاقة حالة كبيرة، زر تبديل، شروط التفعيل الثلاثة (PPS، حالة الشحن، والبطارية بين ٢١٪ و٩٠٪)، وقياسات حية كل ثانيتين تشمل النسبة والتيار والحرارة (°C) والجهد (V) ونوع الشاحن وحالة DC:
 
 | الحالة | المعنى |
 |---|---|
@@ -104,7 +104,8 @@ adb install -r dist/pause-pd-debug.apk
 **الإعدادات**
 
 - *إعادة الضبط عند فصل الشاحن* (افتراضي: مفعّل) — يكتب `0` عند الفصل حتى لا يبقى الطلب القديم فيُفعّل نفسه على أول شاحن PPS لاحق.
-- *التفعيل التلقائي أثناء الألعاب* (افتراضي: مغلق) — يفعّل الباسثرو عند دخول لعبة من قائمتك مع شاحن موصول، ويعيده عند الخروج. يحتاج صلاحية الوصول إلى الاستخدام، ويعمل عبر خدمة أمامية خفيفة.
+- *التفعيل التلقائي أثناء الألعاب* (افتراضي: مغلق) — يفعّل الباسثرو عند دخول لعبة من قائمتك مع شاحن موصول، ويعيده عند الخروج دون المساس بالتفعيل اليدوي. يحتاج صلاحية الوصول إلى الاستخدام، ويعمل عبر خدمة أمامية خفيفة.
+- *نسخ التشخيص* — ينسخ لقطة تشخيصية محلية (إصدار التطبيق، الجهاز، حالة النواة والبطارية، والإعدادات) إلى الحافظة.
 
 ---
 
@@ -163,15 +164,18 @@ app/src/main/
 ├── AndroidManifest.xml
 ├── java/dev/pausepd/
 │   ├── PassThrough.kt      # جسر sysfs عبر su، القراءة والكتابة والتحقق
-│   ├── MainActivity.kt     # الواجهة والقياسات الحية
-│   ├── SettingsActivity.kt # إعدادات الفصل ومراقبة الألعاب
-│   ├── TileService.kt      # بلاطة QS
+│   ├── Diagnostics.kt      # تنسيق لقطة التشخيص المحلية
+│   ├── MainActivity.kt     # الواجهة والقياسات الحية (تشمل الحرارة والجهد)
+│   ├── SettingsActivity.kt # إعدادات الفصل، الألعاب، ونسخ التشخيص
+│   ├── TileService.kt      # بلاطة QS مع متابعة تلقائية لحالة التفعيل
 │   ├── BootReceiver.kt     # تصفير دفاعي عند الإقلاع
 │   ├── PowerReceiver.kt    # تصفير عند فصل الشاحن
-│   ├── GameWatch.kt        # تتبع التطبيق الأمامي
+│   ├── ResetJobService.kt  # فحص دوري احتياطي لتصفير الطلبات العالقة
+│   ├── GameWatch.kt        # تتبع التطبيق الأمامي ومنطق ملكية التفعيل
 │   ├── GameWatchService.kt # خدمة المراقبة الاختيارية
 │   └── Prefs.kt
 └── res/                    # التخطيطات، النصوص (ar/en)، الأيقونات
+app/src/test/               # اختبارات JVM الوحدوية (JUnit 4)
 docs/THEORY.md              # النظرية الكاملة والقياسات
 ```
 
@@ -195,9 +199,9 @@ docs/THEORY.md              # النظرية الكاملة والقياسات
 
 **Pause PD** toggles Samsung's kernel pass-through switch (`Pause USB PD`) on AOSP ROMs, where Game Booster's UI is missing. While engaged the charger powers the phone directly and the battery sits idle — no charge, no drain, less heat.
 
-- **Requirements:** Samsung device exposing `battery/pass_through`, root (KernelSU/Magisk), a PD APDO/PPS charger, battery above 20%, Android 12+.
-- **How:** writes `1` to the sysfs node through `su`; the kernel waits 5 s, validates the charger, then reports `BYPASS_MODE` in `direct_charging_chg_status` (~9 s). The UI only shows *Active* on `BYPASS_MODE`.
-- **Safety:** the app writes `0` on boot and on unplug so a stale request cannot auto-engage on the next PPS charger.
+- **Requirements:** Samsung device exposing `battery/pass_through`, root (KernelSU/Magisk), a PD APDO/PPS charger, battery between 21% and 90%, Android 10+.
+- **How:** writes `1` to the sysfs node through `su`; the kernel waits 5 s, validates the charger, then reports `BYPASS_MODE` in `direct_charging_chg_status` (~9 s). The UI displays live capacity, current, temperature (°C), and voltage (V), and only shows *Active* on `BYPASS_MODE`.
+- **Safety:** the app writes `0` on boot and on unplug so a stale request cannot auto-engage on the next PPS charger, and the optional game watcher never disarms a manually enabled session.
 - **Tested:** Galaxy S23 Ultra on Evolution X 16 — current dropped from 3.1 A to 0.3 A in `BYPASS_MODE`.
-- **Build:** `./gradlew assembleDebug` — Kotlin stdlib only, no AndroidX, no third-party libraries.
+- **Build & Test:** `./gradlew testDebugUnitTest lintDebug assembleDebug` — Kotlin stdlib only in production (JUnit 4 in unit tests only), no AndroidX, no third-party runtime libraries.
 - **License:** MIT © 2026 Akram. Full theory in [`docs/THEORY.md`](docs/THEORY.md).

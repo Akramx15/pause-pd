@@ -26,18 +26,23 @@
     <string name="sec_pre">Preconditions</string>
     <string name="chk_pps">PPS charger</string>
     <string name="chk_charging">Status: charging</string>
-    <string name="chk_capacity">Battery above 20%</string>
+    <string name="chk_capacity">Battery between 21% and 90%</string>
     <string name="check_on">✓ %1$s</string>
     <string name="check_off">✕ %1$s</string>
 
     <string name="sec_telemetry">Live telemetry</string>
     <string name="lbl_battery">Battery</string>
     <string name="lbl_current">Current</string>
+    <string name="lbl_temp">Temperature</string>
+    <string name="lbl_voltage">Voltage</string>
     <string name="lbl_charger">Charger</string>
     <string name="lbl_dc">DC status</string>
 
     <string name="fmt_percent">%1$d%%</string>
     <string name="fmt_ma">%1$d mA</string>
+    <string name="fmt_temp">%1$s °C</string>
+    <string name="fmt_voltage">%1$s V</string>
+    <string name="desc_telemetry_value">%1$s: %2$s</string>
     <string name="value_na">—</string>
     <string name="charger_none">Not connected</string>
     <string name="charger_pps">PPS / PD APDO</string>
@@ -65,14 +70,29 @@
     <string name="games_hint">Advanced: package name (e.g. com.example.game)</string>
     <string name="btn_add">Add</string>
     <string name="games_empty">No games added.</string>
-    <string name="games_remove_hint">Tap a name to remove it.</string>
+    <string name="games_remove_hint">Tap a game to remove it.</string>
     <string name="toast_added">Added %1$s</string>
+    <string name="toast_duplicate">%1$s is already added.</string>
+    <string name="toast_no_apps">All available apps are already added.</string>
     <string name="toast_bad_package">Invalid package name.</string>
     <string name="toast_no_settings">Could not open the permission screen.</string>
+    <string name="remove_game_title">Remove game?</string>
+    <string name="remove_game_msg">Remove %1$s from the watch list?</string>
+    <string name="btn_remove">Remove</string>
+
+    <string name="sec_diagnostics">Diagnostics</string>
+    <string name="diag_desc">Copies a local device and pass-through snapshot to the clipboard.</string>
+    <string name="btn_copy_diag">Copy diagnostics</string>
+    <string name="toast_diag_copied">Diagnostics copied to clipboard.</string>
 
     <string name="notif_channel">Game watch</string>
     <string name="notif_title">Game watch is on</string>
     <string name="notif_text">Enables pass-through when a listed game is in the foreground.</string>
+    <string name="notif_title_armed_active">Pass-through active — %1$s</string>
+    <string name="notif_text_armed_active">Battery is idle while gaming.</string>
+    <string name="notif_title_armed_enabling">Enabling pass-through — %1$s</string>
+    <string name="notif_text_armed_enabling">Request sent for the current game.</string>
+    <string name="notif_text_manual_active">Pass-through is active manually.</string>
 
     <string name="tile_active">Active</string>
     <string name="tile_requested">Enabling…</string>

@@ -24,11 +24,15 @@ class GameWatchService : Service() {
     private lateinit var tick: Runnable
     private var stopped = false
     private var powerRegistered = false
+    private var activeGamePkg: String? = null
+    @Volatile private var lastNotif: Pair<String, String>? = null
 
     private val powerOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (Prefs.resetOnUnplug(c)) {
                 Prefs.setArmed(c, false)
+                activeGamePkg = null
+                updateNotification(armed = false, engaged = false, gameLabel = null, manualEngaged = false)
                 io.execute { PassThrough.set(false) }
             }
         }
@@ -55,7 +59,10 @@ class GameWatchService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIF_ID, notification())
+        val title = getString(R.string.notif_title)
+        val text = getString(R.string.notif_text)
+        lastNotif = title to text
+        startForeground(NOTIF_ID, buildNotification(title, text))
         if (!Prefs.gameWatch(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -71,6 +78,7 @@ class GameWatchService : Service() {
         main.removeCallbacks(tick)
         if (Prefs.armed(this)) {
             Prefs.setArmed(this, false)
+            activeGamePkg = null
             io.execute { PassThrough.set(false) }
         }
         io.shutdown()
@@ -85,27 +93,92 @@ class GameWatchService : Service() {
             return
         }
         val st = PassThrough.read()
-        if (!st.chargerPresent) {
-            disarm()
-            return
+        val fg = if (st.chargerPresent) watch.refresh() else null
+        val inGame = fg != null && Prefs.games(this).contains(fg)
+        val armedBefore = Prefs.armed(this)
+        when (GameWatchLatch.decide(st.chargerPresent, inGame, st.requested, armedBefore)) {
+            GameWatchLatch.Action.ARM -> {
+                if (stopped) return
+                val res = PassThrough.set(true)
+                if (res.isSuccess) {
+                    Prefs.setArmed(this, true)
+                    activeGamePkg = fg
+                    val after = res.getOrNull()
+                    updateNotification(
+                        armed = true,
+                        engaged = after?.engaged == true,
+                        gameLabel = fg?.let { appLabel(it) },
+                        manualEngaged = false,
+                    )
+                } else {
+                    updateNotification(
+                        armed = armedBefore,
+                        engaged = st.engaged,
+                        gameLabel = activeGamePkg?.let { appLabel(it) },
+                        manualEngaged = !armedBefore && st.engaged,
+                    )
+                }
+            }
+            GameWatchLatch.Action.DISARM -> {
+                Prefs.setArmed(this, false)
+                activeGamePkg = null
+                PassThrough.set(false)
+                updateNotification(armed = false, engaged = false, gameLabel = null, manualEngaged = false)
+            }
+            GameWatchLatch.Action.NONE -> {
+                if (armedBefore && inGame) activeGamePkg = fg
+                else if (!armedBefore) activeGamePkg = null
+                updateNotification(
+                    armed = armedBefore,
+                    engaged = st.engaged,
+                    gameLabel = activeGamePkg?.let { appLabel(it) },
+                    manualEngaged = !armedBefore && st.engaged,
+                )
+            }
         }
-        val fg = watch.refresh()
-        if (fg != null && Prefs.games(this).contains(fg)) arm(st) else disarm()
     }
 
-    private fun arm(st: PassThrough.State) {
+    private fun appLabel(pkg: String): String = runCatching {
+        val info = packageManager.getApplicationInfo(pkg, 0)
+        packageManager.getApplicationLabel(info).toString().takeIf { it.isNotBlank() } ?: pkg
+    }.getOrDefault(pkg)
+
+    private fun updateNotification(
+        armed: Boolean,
+        engaged: Boolean,
+        gameLabel: String?,
+        manualEngaged: Boolean,
+    ) {
         if (stopped) return
-        if (st.requested) {
-            if (!Prefs.armed(this)) Prefs.setArmed(this, true)
-            return // already on, leave it to the user
+        val (title, text) = when {
+            armed && engaged -> {
+                val t = if (gameLabel != null) {
+                    getString(R.string.notif_title_armed_active, gameLabel)
+                } else {
+                    getString(R.string.status_active)
+                }
+                t to getString(R.string.notif_text_armed_active)
+            }
+            armed -> {
+                val t = if (gameLabel != null) {
+                    getString(R.string.notif_title_armed_enabling, gameLabel)
+                } else {
+                    getString(R.string.status_requested)
+                }
+                t to getString(R.string.notif_text_armed_enabling)
+            }
+            manualEngaged -> {
+                getString(R.string.notif_title) to getString(R.string.notif_text_manual_active)
+            }
+            else -> {
+                getString(R.string.notif_title) to getString(R.string.notif_text)
+            }
         }
-        if (PassThrough.set(true).isSuccess) Prefs.setArmed(this, true)
-    }
-
-    private fun disarm() {
-        if (!Prefs.armed(this)) return
-        Prefs.setArmed(this, false)
-        io.execute { PassThrough.set(false) }
+        val key = title to text
+        if (key == lastNotif) return
+        lastNotif = key
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        runCatching { nm.notify(NOTIF_ID, buildNotification(title, text)) }
     }
 
     private fun createChannel() {
@@ -117,15 +190,15 @@ class GameWatchService : Service() {
         nm.createNotificationChannel(ch)
     }
 
-    private fun notification(): Notification {
+    private fun buildNotification(title: String, text: String): Notification {
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, SettingsActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_pause_pd)
-            .setContentTitle(getString(R.string.notif_title))
-            .setContentText(getString(R.string.notif_text))
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
             .setContentIntent(pi)
             .build()

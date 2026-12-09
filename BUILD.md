@@ -1,6 +1,6 @@
 # pause-pd — build recipe (proven on this PC)
 
-Single-module Kotlin Android app, **zero external dependencies** (no AndroidX, no Compose).
+Single-module Kotlin Android app, **zero external runtime dependencies** (no AndroidX, no Compose; `junit:junit:4.13.2` in `testImplementation` only).
 minSdk 29, compileSdk/targetSdk 36. Everything below was executed on this machine, not assumed.
 
 ## Versions (all already on disk — no downloads needed)
@@ -130,5 +130,5 @@ build.sh                             assembleDebug + copy to dist/pause-pd-debug
 .gitignore                           build dirs, .gradle, .kotlin, local.properties, dist, logs
 ```
 
-`versionCode 1`, `versionName "1.0"`, `applicationId dev.pausepd` — matches the package already used by the
-Kotlin sources in `app/src/main/java/dev/pausepd/`.
+`versionCode 4`, `versionName "1.3"`, `applicationId dev.pausepd` — matches the package already used by the
+Kotlin sources in `app/src/main/java/dev/pausepd/`. Run unit tests and lint with `./gradlew testDebugUnitTest lintDebug assembleDebug`.

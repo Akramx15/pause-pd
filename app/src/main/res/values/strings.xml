@@ -26,18 +26,23 @@
     <string name="sec_pre">شروط التفعيل</string>
     <string name="chk_pps">شاحن PPS</string>
     <string name="chk_charging">الحالة: يشحن</string>
-    <string name="chk_capacity">البطارية أعلى من ٢٠٪</string>
+    <string name="chk_capacity">البطارية بين ٢١٪ و٩٠٪</string>
     <string name="check_on">✓ %1$s</string>
     <string name="check_off">✕ %1$s</string>
 
     <string name="sec_telemetry">القياسات الحية</string>
     <string name="lbl_battery">البطارية</string>
     <string name="lbl_current">التيار</string>
+    <string name="lbl_temp">الحرارة</string>
+    <string name="lbl_voltage">الجهد</string>
     <string name="lbl_charger">الشاحن</string>
     <string name="lbl_dc">حالة DC</string>
 
     <string name="fmt_percent">%1$d%%</string>
     <string name="fmt_ma">%1$d mA</string>
+    <string name="fmt_temp">%1$s °C</string>
+    <string name="fmt_voltage">%1$s V</string>
+    <string name="desc_telemetry_value">%1$s: %2$s</string>
     <string name="value_na">—</string>
     <string name="charger_none">غير موصول</string>
     <string name="charger_pps">PPS / PD APDO</string>
@@ -65,14 +70,29 @@
     <string name="games_hint">متقدم: اسم الحزمة (مثال: com.example.game)</string>
     <string name="btn_add">إضافة</string>
     <string name="games_empty">لا توجد ألعاب مضافة.</string>
-    <string name="games_remove_hint">اضغط على الاسم لإزالته.</string>
+    <string name="games_remove_hint">اضغط على اللعبة لإزالتها.</string>
     <string name="toast_added">أُضيفت %1$s</string>
+    <string name="toast_duplicate">%1$s مضافة بالفعل.</string>
+    <string name="toast_no_apps">كل التطبيقات المتاحة مضافة بالفعل.</string>
     <string name="toast_bad_package">اسم الحزمة غير صالح.</string>
     <string name="toast_no_settings">تعذّر فتح شاشة الصلاحيات.</string>
+    <string name="remove_game_title">إزالة اللعبة؟</string>
+    <string name="remove_game_msg">هل تريد إزالة %1$s من قائمة المراقبة؟</string>
+    <string name="btn_remove">إزالة</string>
+
+    <string name="sec_diagnostics">التشخيص</string>
+    <string name="diag_desc">ينسخ حالة النظام والبطارية محليًا للمشاركة عند الحاجة.</string>
+    <string name="btn_copy_diag">نسخ التشخيص</string>
+    <string name="toast_diag_copied">تم نسخ التشخيص إلى الحافظة.</string>
 
     <string name="notif_channel">مراقبة الألعاب</string>
     <string name="notif_title">مراقبة الألعاب مفعّلة</string>
     <string name="notif_text">يُفعّل الباسثرو تلقائيًا عند تشغيل لعبة من القائمة.</string>
+    <string name="notif_title_armed_active">الباسثرو مفعّل — %1$s</string>
+    <string name="notif_text_armed_active">البطارية خاملة أثناء اللعب.</string>
+    <string name="notif_title_armed_enabling">جاري تفعيل الباسثرو — %1$s</string>
+    <string name="notif_text_armed_enabling">تم إرسال الطلب للعبة الحالية.</string>
+    <string name="notif_text_manual_active">الباسثرو مفعّل يدويًا.</string>
 
     <string name="tile_active">مفعّل</string>
     <string name="tile_requested">جاري التفعيل…</string>

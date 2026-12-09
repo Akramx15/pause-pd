@@ -44,3 +44,24 @@ class GameWatch(private val context: Context) {
         }
     }
 }
+
+/**
+ * Pure ownership-latch policy for [GameWatchService].
+ *
+ * Ensures the watcher never claims ownership of or disarms a session that the
+ * user enabled manually before launching or while inside a watched game.
+ */
+internal object GameWatchLatch {
+    enum class Action { NONE, ARM, DISARM }
+
+    fun decide(
+        chargerPresent: Boolean,
+        inWatchedGame: Boolean,
+        requested: Boolean,
+        armed: Boolean,
+    ): Action = when {
+        chargerPresent && inWatchedGame -> if (requested) Action.NONE else Action.ARM
+        armed -> Action.DISARM
+        else -> Action.NONE
+    }
+}

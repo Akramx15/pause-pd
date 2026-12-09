@@ -13,11 +13,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.service.quicksettings.TileService
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
@@ -38,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var checkCapacity: TextView
     private lateinit var valBattery: TextView
     private lateinit var valCurrent: TextView
+    private lateinit var valTemp: TextView
+    private lateinit var valVoltage: TextView
     private lateinit var valCharger: TextView
     private lateinit var valDc: TextView
     private lateinit var btnTile: Button
@@ -50,7 +54,10 @@ class MainActivity : Activity() {
 
     private val powerOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (Prefs.resetOnUnplug(c)) io.execute { PassThrough.set(false) }
+            if (Prefs.resetOnUnplug(c)) {
+                Prefs.setArmed(c, false)
+                io.execute { PassThrough.set(false) }
+            }
         }
     }
 
@@ -77,6 +84,8 @@ class MainActivity : Activity() {
         checkCapacity = findViewById(R.id.checkCapacity)
         valBattery = findViewById(R.id.valBattery)
         valCurrent = findViewById(R.id.valCurrent)
+        valTemp = findViewById(R.id.valTemp)
+        valVoltage = findViewById(R.id.valVoltage)
         valCharger = findViewById(R.id.valCharger)
         valDc = findViewById(R.id.valDc)
 
@@ -153,6 +162,11 @@ class MainActivity : Activity() {
                 if (isDestroyed) return@post
                 render(after)
                 showError(msg)
+                runCatching {
+                    TileService.requestListeningState(
+                        this, ComponentName(this, PauseTileService::class.java)
+                    )
+                }
             }
         }
     }
@@ -185,12 +199,26 @@ class MainActivity : Activity() {
 
         check(checkPps, s.hasPps, getString(R.string.chk_pps))
         check(checkCharging, s.charging, getString(R.string.chk_charging))
-        check(checkCapacity, s.capacity?.let { it > 20 } == true, getString(R.string.chk_capacity))
+        check(checkCapacity, s.capacityInRange, getString(R.string.chk_capacity))
 
         valBattery.text = s.capacity?.let { getString(R.string.fmt_percent, it) }
             ?: getString(R.string.value_na)
         valCurrent.text = s.currentNow?.let { getString(R.string.fmt_ma, abs(it)) }
             ?: getString(R.string.value_na)
+        val tempText = s.tempCelsius?.let {
+            getString(R.string.fmt_temp, String.format(Locale.US, "%.1f", it))
+        } ?: getString(R.string.value_na)
+        valTemp.text = tempText
+        valTemp.contentDescription =
+            getString(R.string.desc_telemetry_value, getString(R.string.lbl_temp), tempText)
+
+        val voltText = s.voltageVolts?.let {
+            getString(R.string.fmt_voltage, String.format(Locale.US, "%.2f", it))
+        } ?: getString(R.string.value_na)
+        valVoltage.text = voltText
+        valVoltage.contentDescription =
+            getString(R.string.desc_telemetry_value, getString(R.string.lbl_voltage), voltText)
+
         valCharger.text = when {
             !s.chargerPresent -> getString(R.string.charger_none)
             s.hasPps -> getString(R.string.charger_pps)

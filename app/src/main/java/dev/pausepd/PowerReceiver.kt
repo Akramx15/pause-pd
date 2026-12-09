@@ -9,6 +9,7 @@ class PowerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_POWER_DISCONNECTED) return
         if (!Prefs.resetOnUnplug(context)) return
+        Prefs.setArmed(context, false)
         val pending = goAsync()
         Thread {
             try {

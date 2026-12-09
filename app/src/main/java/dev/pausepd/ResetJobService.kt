@@ -18,8 +18,12 @@ class ResetJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
             try {
+                if (!Prefs.resetOnUnplug(this)) return@Thread
                 val st = PassThrough.read()
-                if (st.requested && !st.hasPps) PassThrough.set(false)
+                if (st.requested && !st.hasPps) {
+                    Prefs.setArmed(this, false)
+                    PassThrough.set(false)
+                }
             } catch (_: Throwable) {
             } finally {
                 jobFinished(params, false)

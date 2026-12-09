@@ -2,6 +2,7 @@ package dev.pausepd
 
 import android.content.Context
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * Root bridge for Samsung's kernel pass-through switch ("Pause USB PD").
@@ -32,6 +33,8 @@ object PassThrough {
         val currentNow: Long?,
         val capacity: Int?,
         val online: Int?,
+        val tempTenths: Int? = null,
+        val voltageUv: Long? = null,
         val rootDenied: Boolean = false,
     ) {
         val nodeMissing: Boolean get() = passThrough == null && !rootDenied
@@ -42,10 +45,20 @@ object PassThrough {
         val charging: Boolean get() = status.equals("Charging", ignoreCase = true)
         val lowBattery: Boolean get() = capacity != null && capacity <= 20
         val tooFull: Boolean get() = capacity != null && capacity > 90
+        val capacityInRange: Boolean get() = capacity != null && capacity in 21..90
+        val tempCelsius: Double? get() = tempTenths?.let { it / 10.0 }
+        val voltageVolts: Double?
+            get() = voltageUv?.let {
+                when {
+                    it == 0L -> 0.0
+                    abs(it) >= 100_000L -> it / 1_000_000.0
+                    else -> it / 1_000.0
+                }
+            }
     }
 
     private val READ_SCRIPT = """
-        for f in pass_through direct_charging_chg_status status current_now capacity online
+        for f in pass_through direct_charging_chg_status status current_now capacity online temp voltage_now
         do
           printf '%s=' "${'$'}f"
           cat "$DIR/${'$'}f" 2>/dev/null
@@ -62,23 +75,28 @@ object PassThrough {
         return if (st.passThrough == null && code != 0) st.copy(rootDenied = true) else st
     }
 
+    /** Validates enable preconditions in deterministic priority order. */
+    internal fun validateEnable(state: State): Err? = when {
+        state.rootDenied -> Err.SU_DENIED
+        state.nodeMissing -> Err.NODE_MISSING
+        !state.chargerPresent -> Err.NO_CHARGER
+        !state.charging -> Err.NOT_CHARGING
+        !state.hasPps -> Err.NO_PPS
+        state.lowBattery -> Err.LOW_BATTERY
+        state.tooFull -> Err.TOO_FULL
+        else -> null
+    }
+
     /**
      * Writes the request. Refuses to arm when the kernel would ignore it (no
-     * charger, no PPS, not charging, battery at or below 20 %) so the app cannot
-     * leave a stale `1` that auto-engages on the next PPS plug. Cancelling (0)
-     * is always allowed.
+     * charger, no PPS, not charging, battery at or below 20 %, or above 90 %)
+     * so the app cannot leave a stale `1` that auto-engages on the next PPS
+     * plug. Cancelling (0) is always allowed.
      */
     fun set(on: Boolean): Result<State> {
         if (on) {
             val now = read()
-            when {
-                now.rootDenied -> return fail(Err.SU_DENIED)
-                now.nodeMissing -> return fail(Err.NODE_MISSING)
-                !now.charging -> return fail(Err.NOT_CHARGING)
-                !now.hasPps -> return fail(Err.NO_PPS)
-                now.lowBattery -> return fail(Err.LOW_BATTERY)
-                now.tooFull -> return fail(Err.TOO_FULL)
-            }
+            validateEnable(now)?.let { return fail(it) }
         }
         val value = if (on) 1 else 0
         val script = """
@@ -94,7 +112,7 @@ object PassThrough {
     private fun fail(e: Err, detail: String? = null) =
         Result.failure<State>(Failure(e, detail?.ifEmpty { null }))
 
-    private fun parse(out: String): State {
+    internal fun parse(out: String): State {
         val m = HashMap<String, String>()
         out.lineSequence().forEach { line ->
             val i = line.indexOf('=')
@@ -102,17 +120,20 @@ object PassThrough {
         }
         fun s(k: String): String? = m[k]?.takeIf { it.isNotEmpty() }
         fun i(k: String): Int? = s(k)?.toIntOrNull()
+        fun l(k: String): Long? = s(k)?.toLongOrNull()
         return State(
             passThrough = i("pass_through"),
             dcStatus = s("direct_charging_chg_status"),
             status = s("status"),
-            currentNow = s("current_now")?.toLongOrNull(),
+            currentNow = l("current_now"),
             capacity = i("capacity"),
             online = i("online"),
+            tempTenths = i("temp"),
+            voltageUv = l("voltage_now"),
         )
     }
 
-    private fun mapExit(code: Int, out: String): Err? = when {
+    internal fun mapExit(code: Int, out: String): Err? = when {
         code == 0 -> null
         code == 3 -> Err.NODE_MISSING
         code == 4 -> Err.WRITE_FAILED
@@ -129,23 +150,29 @@ object PassThrough {
         } catch (e: Exception) {
             return -2 to (e.message ?: "")
         }
-        val out = StringBuilder()
+        runCatching { p.outputStream.close() }
+        val out = StringBuffer()
         val reader = Thread {
             runCatching {
                 p.inputStream.bufferedReader().forEachLine { out.append(it).append('\n') }
             }
+        }.apply {
+            isDaemon = true
+            start()
         }
-        reader.start()
         return try {
             if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-                p.destroy()
+                p.destroyForcibly()
+                p.waitFor(200, TimeUnit.MILLISECONDS)
+                reader.join(200)
                 -1 to out.toString()
             } else {
                 reader.join(1000)
                 p.exitValue() to out.toString()
             }
         } catch (e: Exception) {
-            p.destroy()
+            p.destroyForcibly()
+            if (e is InterruptedException) Thread.currentThread().interrupt()
             -2 to (e.message ?: "")
         }
     }
